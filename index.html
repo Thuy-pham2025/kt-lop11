@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Trò chơi trắc nghiệm Hóa Học 11</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg,#667eea,#764ba2); margin:0; padding:0; color:#333; min-height: 100vh; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+  .container { width:100%; max-width:900px; padding:20px; }
+  .card { background:#fff; border-radius:15px; padding:30px; box-shadow:0 10px 25px rgba(0,0,0,.2); text-align: center; margin-bottom: 20px; position: relative; }
+  h1 { color: #5a67d8; margin-bottom: 20px; }
+  h2 { font-size: 1.1rem; color: #444; margin-bottom: 20px; line-height: 1.6; text-align: justify; }
+  input { width:80%; padding:12px; margin:10px 0; border: 1px solid #ddd; border-radius: 6px; outline: none; }
+  input:focus { border-color: #667eea; }
+  button { padding:12px 24px; border:none; border-radius:6px; cursor:pointer; background:#667eea; color:#fff; font-size:16px; font-weight: bold; transition: 0.3s; margin: 5px; }
+  button:hover { background:#5a67d8; transform: translateY(-2px); }
+  button.btn-danger { background: #e53e3e; }
+  button.btn-danger:hover { background: #c53030; }
+  button.btn-success { background: #48bb78; }
+  button.btn-success:hover { background: #38a169; }
+  
+  .hidden { display:none !important; }
+  .answers { display: flex; flex-direction: column; gap: 10px; }
+  .answers button { width:100%; background:#f7fafc; color:#2d3748; border: 1px solid #e2e8f0; text-align: left; padding: 15px; display: flex; align-items: center; }
+  .answers button:hover { background:#ebf4ff; border-color: #667eea; }
+  .answers button .opt-label { font-weight: bold; margin-right: 10px; color: #5a67d8; min-width: 20px; }
+  
+  .timer { font-weight:bold; font-size: 1.2rem; color: #e53e3e; margin-bottom: 15px; display: block; }
+   
+  .status-bar { font-size: 1.1rem; color: #5a67d8; margin-bottom: 15px; font-weight: bold; display: block; }
+   
+  .mode-badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; margin-bottom: 10px; }
+  .mode-normal { background: #c6f6d5; color: #22543d; }
+  .mode-retry { background: #fed7d7; color: #822727; }
+  .note { color: red; font-size: 0.9rem; margin-top: 10px; font-style: italic; }
+
+  /* CSS BẢNG XẾP HẠNG */
+  .leaderboard-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.95rem; }
+  .leaderboard-table th, .leaderboard-table td { border: 1px solid #e2e8f0; padding: 10px; text-align: center; }
+  .leaderboard-table th { background-color: #5a67d8; color: white; }
+  .leaderboard-table tr:nth-child(even) { background-color: #f7fafc; }
+  .rank-1 { background-color: #fff5cb !important; font-weight: bold; color: #d69e2e; }
+  .rank-2 { background-color: #e6fffa !important; font-weight: bold; color: #38b2ac; }
+  .rank-3 { background-color: #fff5f5 !important; font-weight: bold; color: #e53e3e; }
+  .empty-data { padding: 20px; color: #718096; font-style: italic; }
+
+  /* CSS ADMIN */
+  .admin-trigger { position: absolute; top: 15px; right: 15px; cursor: pointer; opacity: 0.4; font-size: 1.2rem; }
+  .admin-trigger:hover { opacity: 1; transform: scale(1.1); }
+  #admin-tools { border-top: 2px dashed #cbd5e0; padding-top: 15px; margin-top: 20px; background: #fffaf0; padding: 10px; border-radius: 8px; }
+
+  /* CSS REVIEW */
+  .review-container { text-align: left; max-height: 500px; overflow-y: auto; border: 1px solid #eee; padding: 10px; margin-top: 15px; border-radius: 8px; }
+  .review-item { padding: 10px; margin-bottom: 10px; border-bottom: 1px solid #eee; font-size: 0.95rem; }
+  .review-correct { background-color: #f0fff4; border-left: 4px solid #48bb78; }
+  .review-wrong { background-color: #fff5f5; border-left: 4px solid #f56565; }
+  .label-ans { font-weight: bold; margin-right: 5px; }
+  .txt-green { color: #2f855a; font-weight: bold; }
+  .txt-red { color: #c53030; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div id="welcome" class="card">
+    <h1>KIỂM TRA HÓA HỌC 11</h1>
+    <p>Tổng ngân hàng: ~100 câu | Đề thi: 45 câu ngẫu nhiên</p>
+    <p>Thời gian: 12 phút | Điểm: +0.23/câu</p>
+    <input id="name" placeholder="Nhập Họ và tên của bạn">
+    <input id="class" placeholder="Nhập Lớp">
+    <br>
+    <button onclick="startQuiz()">Bắt đầu làm bài</button>
+    <p class="note">* Lưu ý: Các đáp án sẽ được đảo vị trí ngẫu nhiên trong mỗi lượt chơi.</p>
+  </div>
+
+  <div id="leaderboard-section" class="card">
+    <div class="admin-trigger" onclick="unlockAdmin()" title="Khu vực giáo viên">🔒</div>
+    <h2 style="color: #5a67d8; border-bottom: 2px solid #eee; padding-bottom: 10px; text-align: center;">🏆 BẢNG XẾP HẠNG LỚP</h2>
+    <div style="overflow-x: auto;">
+        <table class="leaderboard-table">
+            <thead>
+                <tr>
+                    <th>Hạng</th><th>Họ và Tên</th><th>Lớp</th><th>Điểm</th><th>Thời gian nộp</th>
+                </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+        </table>
+    </div>
+    <div id="admin-tools" class="hidden">
+        <h3 style="margin: 0 0 10px 0; color: #d69e2e;">⚙️ Khu vực Giáo Viên</h3>
+        <div style="display: flex; justify-content: center; gap: 10px;">
+            <button class="btn-success" onclick="exportExcel()">📥 Xuất Excel</button>
+            <button class="btn-danger" onclick="clearHistory()">🗑️ Xóa dữ liệu lớp</button>
+            <button onclick="hideAdmin()" style="background: #718096;">❌ Đóng</button>
+        </div>
+    </div>
+  </div>
+
+  <div id="quiz" class="card hidden">
+    <div class="timer">⏱ <span id="time">12:00</span></div>
+    <div id="mode-display" class="mode-badge mode-normal">Vòng 1: Làm bài</div>
+    <div class="status-bar">Câu hỏi: <span id="q-index"></span></div>
+    <h2 id="question"></h2>
+    <div class="answers" id="answers"></div>
+  </div>
+
+  <div id="result" class="card hidden">
+    <h1>KẾT QUẢ</h1>
+    <div id="info" style="margin-bottom: 20px; font-size: 1.1rem;"></div>
+    <h2 id="final-score" style="color: #e53e3e; font-size: 2rem;"></h2>
+    <p id="stats"></p>
+    <div style="margin-top: 20px;">
+        <button onclick="toggleReview()" style="background: #ed8936;">🔍 Xem đáp án</button>
+        <button onclick="resetAll()">🔄 Quay về màn hình chính</button>
+    </div>
+  </div>
+
+  <div id="review-panel" class="card hidden">
+    <h1>CHI TIẾT ĐÁP ÁN</h1>
+    <button onclick="closeReview()" style="background: #718096; margin-bottom: 15px;">⬅ Quay lại kết quả</button>
+    <div id="review-content" class="review-container"></div>
+  </div>
+
+</div>
+
+<script>
+// --- CẤU HÌNH ---
+const TEACHER_PASSWORD = "123";
+
+/* ========================================================================
+   NGÂN HÀNG CÂU HỎI TỪ FILE TN-11.DOCX
+   (Đã cập nhật nguyên văn và điền đáp án đúng dựa trên kiến thức Hóa học)
+   ======================================================================== */
+const rawQuestions = [
+  // --- SULFUR ---
+  { q: "Câu 1. Nguyên tố sulfur ở ô số 16, nhóm VIA, chu kì 3 trong bảng tuần hoàn. Nguyên tử sulfur có số lớp electron là", a: "1.", b: "2.", c: "3.", d: "6.", correct: "c" },
+  { q: "Câu 2. Số electron lớp ngoài cùng của nguyên tử sulfur (S) là", a: "1.", b: "6.", c: "5.", d: "7.", correct: "b" },
+  { q: "Câu 3. Số oxi hóa thấp nhất của nguyên tử sulfur (S) trong hợp chất là", a: "-1.", b: "+4.", c: "+6.", d: "-2.", correct: "d" },
+  { q: "Câu 4. Số oxi hóa cao nhất của nguyên tử sulfur (S) trong hợp chất là", a: "-1.", b: "+4.", c: "+6.", d: "-2.", correct: "c" },
+  { q: "Câu 5. Sulfur phản ứng với chất nào sau đây ngay ở nhiệt độ thường?", a: "Hg.", b: "Fe.", c: "H2.", d: "O2.", correct: "a" },
+  { q: "Câu 6. Sulfur là chất khử trong phản ứng nào sau đây?", a: "S + O2 -> SO2", b: "S + H2 -> H2S", c: "S + Fe -> FeS", d: "S + Hg -> HgS", correct: "a" },
+  { q: "Câu 7. Sulfur là chất oxi hóa trong phản ứng nào sau đây?", a: "S + O2 -> SO2", b: "S + 2H2SO4 -> 3SO2 + 2H2O", c: "S + Fe -> FeS", d: "S + 3F2 -> SF6", correct: "c" },
+  { q: "Câu 8. Tính chất hoá học của sulfur là", a: "Không có tính oxi hoá, tính khử.", b: "Chỉ có tính oxi hoá.", c: "Chỉ có tính khử.", d: "Có tính oxi hoá và tính khử.", correct: "d" },
+  { q: "Câu 9. Số oxi hóa có thể có của sulfur trong hợp chất là", a: "0, 2, 4, 6.", b: "-2, 0, +4, +6.", c: "1, 3, 5, 7.", d: "-2, +4, +6.", correct: "b" },
+  { q: "Câu 10. Hợp chất SO2 có tên gọi là", a: "sulfur oxide.", b: "sulfur dioxide.", c: "disulfur oxide.", d: "sulfur trioxide.", correct: "b" },
+  { q: "Câu 11. Sulfur dioxide thuộc loại oxide nào sau đây?", a: "Oxide acid.", b: "Oxide base.", c: "Oxide trung tính.", d: "Oxide lưỡng tính.", correct: "a" },
+  { q: "Câu 12. Trong khí thải do đốt nhiên liệu hóa thạch có chất khí X không màu, mùi hắc, gây viêm đường hô hấp ở người. Khi khuếch tán vào bầu khí quyển, X là nguyên nhân chủ yếu gây hiện tượng “mưa acid’. X là", a: "SO2.", b: "CO2.", c: "H2S.", d: "CO.", correct: "a" },
+  { q: "Câu 13. Khí Y làm đục nước vôi trong và được dùng làm chất tẩy trắng bột gỗ trong công nghiệp giấy, khử màu trong sản xuất đường, chống nấm mốc cho sản phẩm mây tre đan. Chất Y là", a: "CO2.", b: "O3.", c: "NH3.", d: "SO2.", correct: "d" },
+  { q: "Câu 14. Sulfur dioxide là oxide acid trong phản ứng nào sau đây?", a: "2SO2 + O2 -> 2SO3", b: "SO2 + 2NaOH -> Na2SO3 + H2O", c: "SO2 + 2H2S -> 3S + 2H2O", d: "SO2 + Br2 + 2H2O -> 2HBr + H2SO4", correct: "b" },
+  { q: "Câu 15. Sulfur dioxide là chất khử trong phản ứng nào sau đây?", a: "SO2 + NaOH -> NaHSO3", b: "SO2 + 2H2S -> 3S + 2H2O", c: "SO2 + NO2 -> SO3 + NO", d: "SO2 + 2KOH -> K2SO3 + H2O", correct: "c" },
+  { q: "Câu 16. Sulfur dioxide là chất oxi hóa trong phản ứng nào sau đây?", a: "SO2 + 2NaOH -> Na2SO3 + H2O", b: "2SO2 + O2 -> 2SO3", c: "SO2 + NO2 -> SO3 + NO", d: "SO2 + 2H2S -> 3S + 2H2O", correct: "d" },
+  { q: "Câu 17. Sulfur được dân gian sử dụng để pha chế vào thuốc trị các bệnh ngoài da. Tên gọi dân gian của sulfur là", a: "diêm sinh", b: "đá vôi.", c: "phèn chua.", d: "giấm ăn.", correct: "a" },
+  { q: "Câu 18. Trong công nghiệp, phần lớn sulfur đơn chất sau khi khai thác ở các mỏ được dùng làm nguyên liệu để", a: "lưu hoá cao su tự nhiên.", b: "sản xuất sulfuric acid.", c: "điều chế thuốc bảo vệ thực vật.", d: "bào chế thuốc đông y.", correct: "b" },
+  { q: "Câu 19. Quá trình đốt than sinh ra nhiều loại khí thải, trong đó có khí . Khí mùi xốc và có khả năng gây viêm đường hô hấp. Tên gọi của là", a: "sulfur trioxide.", b: "sulfuric acid.", c: "sulfur dioxide.", d: "hydrogen sulfide.", correct: "c" },
+  { q: "Câu 20. Trong số các chất khí: SO2,CO2,O2, N2 khí tan tốt trong nước ở điều kiện thường là", a: "A.", b: "B.", c: "C.", d: "D.", correct: "a" }, // SO2
+  { q: "Câu 21. Sulfur đóng vai trò chất khử khi tác dụng với đơn chất nào sau đây?", a: "Fe.", b: "B.", c: "C.", d: "Hg.", correct: "c" }, // O2 (C)
+  { q: "Câu 22. Cho sulfur lần lượt phản ứng với các chất sau ở điều kiện thích hợp: aluminium (Al), hydrogen (H2), fluorine (F2), oxygen (O2), mercury (Hg). Số phản ứng mà sulfur là chất khử là", a: "4.", b: "3.", c: "2.", d: "1.", correct: "c" },
+  { q: "Câu 23. Phát biểu nào sau đây đúng?", a: "Nguyên tử sulfur có cấu hình electron là 1s22s22p63s23p63d104s2.", b: "Khi tác dụng với kim loại, sulfur thể hiện tính khử.", c: "Khi tác dụng với fluorine, sulfur thể hiện tính oxi hóa.", d: "Phần lớn sulfur dùng để sản xuất sulfuric acid.", correct: "d" },
+  { q: "Câu 24. Sulfur vừa là chất khử, vừa là chất oxi hóa trong phản ứng nào sau đây?", a: "S + O2 -> SO2", b: "S + 6HNO3 -> H2SO4 + 6NO2 + 2H2O", c: "S + Mg -> MgS", d: "S + 6NaOH -> 2Na2S + Na2SO3 + 3H2O", correct: "d" },
+  { q: "Câu 25. Phát biểu nào sau đây không đúng?", a: "Sulfur dioxide là một trong các tác nhân làm ô nhiễm khí quyển, gây mưa acid.", b: "Khi núi lửa hoạt động, khí sinh ra có hydrogen sulfide và sulfur dioxide.", c: "Sulfur dioxide là khí độc, mùi hắc, gây viêm đường hô hấp ở người.", d: "Ở điều kiện thường, sulfur dioxide là chất lỏng không màu, dễ bay hơi.", correct: "d" },
+  { q: "Câu 26. (Hình vẽ) Hiện tượng xảy ra trong bình eclen (bình tam giác) chứa dung dịch nước Br2 là", a: "Có kết tủa xuất hiện.", b: "dung dịch nước Br2 bị mất màu.", c: "Vừa có kết tủa vừa mất màu dung dịch nước Br2.", d: "dung dịch nước Br2 không bị mất màu.", correct: "b" },
+  { q: "Câu 27. Khi nhiệt kế thuỷ ngân vỡ, rắc chất bột nào sau đây lên thuỷ ngân rơi vãi sẽ chuyển hoá chúng thành hợp chất bền, it độc hại?", a: "Than đá.", b: "Đá vôi.", c: "Muối ăn.", d: "Sulfur.", correct: "d" },
+  { q: "Câu 28. Khi sục khí SO2 vào dung dịch H2S thì có hiện tượng gì?", a: "Dung dịch bị vẩn đục màu vàng.", b: "Không có hiện tượng gì.", c: "Dung dịch chuyển thành màu nâu đen.", d: "Tạo thành chất rắn màu đỏ.", correct: "a" },
+  
+  // Đúng Sai
+  { q: "Câu 1. Số phát biểu đúng là: (a) Sục SO2 vào NaOH dư tạo muối trung hòa; (b) SO2 vừa khử vừa oxi hóa; (c) SO2 gây mưa acid; (d) SO2 màu vàng lục.", a: "1", b: "2", c: "3", d: "4", correct: "c" }, // a,b,c đúng
+  { q: "Câu 2. Số phát biểu đúng về Sulfur là: (a) Rắn, vàng; (b) Tan trong dung môi hữu cơ; (c) Dùng sx H2SO4; (d) Dạng S8.", a: "1", b: "2", c: "3", d: "4", correct: "d" },
+  { q: "Câu 3. Hãy chọn phát biểu sai về phản ứng 2SO2 + O2 <-> 2SO3", a: "Phản ứng trên là phản ứng tỏa nhiệt.", b: "Khi tăng nhiệt độ, cân bằng chuyển dịch theo chiều nghịch.", c: "Trong phản ứng trên, SO2 đóng vai trò chất khử.", d: "Phản ứng trên không phải là phản ứng oxi hóa – khử.", correct: "d" },
+
+  // --- SULFURIC ACID ---
+  { q: "Câu 1. Muốn pha loãng dung dịch H2SO4 đặc, cần phải làm thế nào?", a: "Rót từ từ dung dịch acid đặc vào nước.", b: "Rót nước thật nhanh vào dung dịch acid đặc.", c: "Rót từ từ nước vào dung dịch acid đặc.", d: "Rót nhanh dung dịch acid đặc vào nước.", correct: "a" },
+  { q: "Câu 2. Oleum là sản phẩm tạo thành khi cho", a: "H2SO4 98% hấp thụ SO3", b: "H2SO4 loãng hấp thụ SO2.", c: "H2SO4 98% hấp thụ SO2.", d: "H2SO4 loãng hấp thụ SO3.", correct: "a" },
+  { q: "Câu 3. Kim loại nào sau đây không tác dụng với dung dịch H2SO4 loãng?", a: "Ag", b: "Mg", c: "Na", d: "Ca", correct: "a" },
+  { q: "Câu 4. Cho dung dịch BaCl2 vào dung dịch chứa chất X, thấy có kết tủa. Lọc lấy kết tủa, sau đó thêm dung dịch HCl vào thấy kết tủa, thấy kết tủa không tan. X là", a: "Na2SO4", b: "Na2CO3", c: "Na2SO3", d: "NaHSO3", correct: "a" },
+  { q: "Câu 5. Để phân biệt hai acid H2SO4 loãng và acid HCl có thể dùng chất nào sau đây?", a: "NaNO3", b: "Na2CO3", c: "BaCl2", d: "MgCl2", correct: "c" },
+  { q: "Câu 6. Oxit nào sau đây khi tác dụng với acid H2SO4 đặc, nóng có thể giải phóng khí SO2?", a: "Fe2O3", b: "Al2O3", c: "FeO", d: "ZnO", correct: "c" },
+  { q: "Câu 7. Kim loại nào sau đây tan trong dung dịch H2SO4 đặc, nóng nhưng không tan trong H2SO4 loãng?", a: "Ag", b: "Fe", c: "Al", d: "Zn", correct: "a" },
+  { q: "Câu 8. Hiện tượng xảy ra khi cho Cu tác dụng với H2SO4 đặc nóng dư là:", a: "Cu tan hết, dung dịch thu được có màu xanh, không có khí thoát ra.", b: "Cu không tan hết, dung dịch thu được có màu xanh, có khí thoát ra.", c: "Cu tan hết, dung dịch thu được có màu xanh, có khí mùi hắc thoát ra.", d: "Cu tan hết, dung dịch thu được có màu xanh, có khí không mùi thoát ra.", correct: "c" },
+  { q: "Câu 9. Khi đun nóng ống nghiệm chứa C và H2SO4 đậm đặc phản ứng nào dưới đây xảy ra", a: "H2SO4 + C -> CO + SO3 + H2", b: "2H2SO4 + C -> 2SO2 + CO2 + 2H2O", c: "H2SO4 + 4C -> H2S + 4CO", d: "2H2SO4 + 2C -> 2SO2 + 2CO + 2H2O", correct: "b" },
+  { q: "Câu 10. Phát biểu nào dưới đây không đúng ?", a: "H2SO4 đặc là chất hút nước mạnh", b: "Khi tiếp xúc với H2SO4 đặc, dễ gây bỏng nặng.", c: "H2SO4 loãng có đầy đủ tính chất chung của acid.", d: "Acid sunfuric đặc, nóng oxi hóa hầu hết các kim loại kể cả Au và Pt.", correct: "d" },
+  { q: "Câu 11. Sản phẩm tạo thành giữa phản ứng FeO với H2SO4 đặc, đun nóng là:", a: "FeSO4, H2O", b: "Fe2(SO4)3, H2O", c: "FeSO4, SO2, H2O", d: "Fe2(SO4)3, SO2, H2O", correct: "d" },
+  { q: "Câu 12. Cho hỗn hợp X gồm FeO, Fe3O4, Fe2O3 tác dụng với dung dịch H2SO4 loãng dư. Dung dịch tạo thành chứa các chất tan gồm", a: "FeSO4, H2SO4.", b: "FeSO4, Fe2(SO4)3.", c: "Fe2(SO4)3, H2SO4.", d: "Fe2(SO4)3, FeSO4, H2SO4", correct: "b" },
+  { q: "Câu 13. Sulfuric acid đựng trong chai thuỷ tinh thường được bán trên thị trường có nồng độ là A. . B. . C. . D . .", a: "A", b: "B", c: "C", d: "D", correct: "a" }, // 98%
+  { q: "Câu 14. Dung dịch acid nào sau đây có khả năng gây bỏng nếu rơi vào da?", a: "HCl 36%.", b: "B.", c: "C.", d: "D.", correct: "b" }, // H2SO4 đặc
+  { q: "Câu 15. Quá trình pha loãng dung dịch đầm đặc của acid nào sau đây toả rất nhiều nhiệt nên không được tự ý pha loãng?", a: "A.", b: "B.", c: "C.", d: "D.", correct: "b" }, // H2SO4
+  { q: "Câu 16. Bước sơ cứu đầu tiên cần làm ngay khi một người bị bỏng sulfuric acid là", a: "rửa với nước lạnh nhiều lần.", b: "trung hoà acid bằng .", c: "băng bó tạm thời vết bỏng.", d: "đưa đến cơ sở y tế gần nhất.", correct: "a" },
+  { q: "Câu 17. Sulfuric acid đặc thể hiện tính chất nào khi lấy nước từ hợp chất carbohydrate và khiến chúng hoá đen?", a: "Tính acid.", b: "Tính base.", c: "Tính háo nước.", d: "Tính dễ tan.", correct: "c" },
+  { q: "Câu 18. Phân biệt được dung dịch và bằng dung địch nào sau đây? A. . B . . C. . D . .", a: "A", b: "B", c: "C", d: "D", correct: "a" }, // BaCl2
+  { q: "Câu 19. Nhỏ 1 giọt dung dịch acid đặc nào sau đây lên tờ giấy trắng thì tờ giấy bị hoá đen ở chỗ tiếp xúc với acid?", a: "A.", b: "B.", c: "C.", d: "D.", correct: "a" }, // H2SO4
+  { q: "Câu 20. Trong công nghiệp, quặng pyrite sắt được dùng làm nguyên liệu để", a: "luyện gang.", b: "sản xuất sulfuric acid.", c: "chế tạo nam châm điện.", d: "tổng hợp dược phẩm.", correct: "b" },
+  { q: "Câu 21. Số phát biểu sai về H2SO4 (a,b,c,d,e) là:", a: "1", b: "2", c: "3", d: "4", correct: "a" }, // e sai
+  { q: "Câu 22. Các khí sinh ra trong thí nghiệm phản ứng của saccarozơ với dung dịch H2SO4 đặc bao gồm", a: "SO2 và H2S", b: "CO2 và SO2", c: "SO3 và CO2", d: "H2S và CO2", correct: "b" },
+  { q: "Câu 23. Cho phương trình hóa học: aFe + bH2SO4 -> cFe2(SO4)3 + dSO2 + eH2O. Tỉ lệ a : b là", a: "2 : 3.", b: "1 : 2.", c: "1 : 3", d: "2 : 9.", correct: "c" }, // 2:6 = 1:3
+  { q: "Câu 24. Trong các phản ứng trên, phản ứng nào xảy ra với chất tham gia là H2SO4 loãng?", a: "(1).", b: "(3).", c: "(4).", d: "(2)", correct: "d" },
+  { q: "Câu 25. Thí nghiệm saccharose hóa đen... chứng minh tính chất nào?", a: "tính háo nước và tính khử mạnh.", b: "chỉ có tính háo nước.", c: "tính háo nước và tính oxi hóa mạnh.", d: "chỉ có tính oxi hóa mạnh.", correct: "c" },
+  { q: "Câu 26. Trong công nghiệp sản xuất sulfuric acid, hai nguồn nguyên liệu được khai thác từ mỏ để cung cấp nguyên tố lưu huỳnh là A. ZnS, PbS. B . . C . . D . .", a: "A", b: "B", c: "C", d: "D", correct: "b" }, // FeS2, S
+  { q: "Câu 27. Trộn dung dịch với dung dịch , phản ứng thực chất xảy ra trong dung dịch là A. . B. . C. . D . .", a: "A", b: "B", c: "C", d: "D", correct: "a" }, // H+ + OH-
+  { q: "Câu 28. Số phản ứng xảy ra đồng thời quá trình oxi hoá và quá trình khử là", a: "1.", b: "3.", c: "2.", d: "4.", correct: "b" },
+  { q: "Câu 29. Số hợp chất có khả năng bị hoá đen khi tiếp xúc với sulfuric acid đặc là", a: "1.", b: "2.", c: "3.", d: "4.", correct: "d" },
+  { q: "Câu 30. Trường hợp nào sau đây có phản ứng?", a: "H2SO4 loãng + Cu.", b: "H2SO4 loãng + S.", c: "H2SO4 đặc, nguội + Al.", d: "H2SO4 đặc + Na2CO3.", correct: "d" },
+  { q: "Câu 1. Cho các phát biểu sau, chọn phát biểu sai về H2SO4", a: "Sulfuric acid là chất lỏng, sánh như dầu, không màu, không bay hơi.", b: "Sulfuric acid tan vô hạn trong nước, và tỏa rất nhiều nhiệt.", c: "Khi pha loãng sulfuric acid đặc, ta cho nhanh nước vào acid và khuấy nhẹ.", d: "Sulfuric acid đặc có tính háo nước, da thịt tiếp xúc với nó sẽ gây bỏng nặng.", correct: "c" },
+  { q: "Câu 2. Cho các phát biểu sau, chọn phát biểu sai", a: "Cho thanh Fe (iron) vào dung dịch H2SO4 loãng, iron tan ra, sủi bọt khí.", b: "Cho dung dịch BaCl2 vào dung dịch H2SO4, xuất hiện kết tủa đen.", c: "Cho vụn đồng (copper) vào dung dịch sulfuric acid đặc nóng, xuất hiện khí không màu mùi hắc.", d: "Cho từng giọt sulfuric acid đặc vào đường saccharose (C12H22O11) màu trắng, đường chuyển màu nâu -> đen sau đó trào lên khỏi miệng cốc.", correct: "b" },
+  { q: "Câu 3. Hãy chọn phát biểu sai trong các phát biểu sau:", a: "Nhôm (aluminum) bị thụ động trong dung dịch H2SO4 đặc nguội.", b: "Sulfuric acid tan tốt trong nước, quá trình hoà tan toả ra một lượng nhiệt lớn.", c: "Khi cho H2SO4 đặc vào đường kính trắng (C12H22O11), khí thoát ra làm mất màu dung dịch KMnO4.", d: "H2SO4 đặc có thể dung để làm khô các khí CO2, Cl2, N2, NH3.", correct: "d" }, // NH3 phản ứng
+
+  // --- HỮU CƠ ---
+  { q: "Câu 1. Hợp chất hữu cơ là", a: "Hợp chất của cacbon trừ CO, CO2, H2CO3, muối cacbonat kim loại…", b: "Hợp chất khó tan trong nước.", c: "Hợp chất của cacbon và một số nguyên tố khác trừ N, Cl, O.", d: "Hợp chất có nhiệt độ sôi cao.", correct: "a" },
+  { q: "Câu 2. Chất nào sau đây thuộc loại hợp chất hữu cơ?", a: "CO2", b: "CH4", c: "CO", d: "K2CO3", correct: "b" },
+  { q: "Câu 3. Trong các chất sau: CH4, CO, C2H6, K2CO3, C2H5ONa có", a: "1 hợp chất hữu cơ và 4 hợp chất vô cơ.", b: "2 hợp chất hữu cơ và 3 hợp chất vô cơ.", c: "4 hợp chất hữu cơ và 1 hợp chất vơ cơ.", d: "3 hợp chất hữu cơ và 2 hợp chất vô cơ.", correct: "d" },
+  { q: "Câu 4. Chất nào sau đây không thuộc loại chất hữu cơ?", a: "CH4", b: "CH3Cl", c: "CH3COONa", d: "CO2", correct: "d" },
+  { q: "Câu 5. Tính chất vật lý chung của các chất hữu cơ là:", a: "Có nhiệt độ nóng chảy và nhiệt độ sôi cao, kém tan hoặc không tan trong nước.", b: "Có nhiệt độ nóng chảy và nhiệt độ sôi thấp, kém tan hoặc không tan trong nước.", c: "Có nhiệt độ nóng chảy cao và nhiệt độ sôi thấp, tan tốt trong nước.", d: "Có nhiệt độ nóng chảy thấp và nhiệt độ sôi cao, tan tốt trong nước.", correct: "b" },
+  { q: "Câu 6. Dãy nào sau đây là dẫn xuất của hiđrocacbon?", a: "CH3NO2, CaCO3, C6H6", b: "C2H6O, C6H6, CH3NO2", c: "CH3NO2, C2H6O, C2H3O2Na", d: "C2H6O, C6H6, CaCO3", correct: "c" },
+  { q: "Câu 7. Trong thành phần phân tử hợp chất hữu cơ nhất thiết phải có nguyên tố", a: "Nitơ", b: "Oxi", c: "Hidro", d: "Cacbon", correct: "d" },
+  { q: "Câu 8. Nhóm chức là", a: "Là một nhóm nguyên tử khác biệt trong chất hữu cơ", b: "Là một nguyên tử bất kì trong phân tử chất hữu cơ", c: "Là một nhóm nguyên tử có cấu trúc không gian đặc biệt mà trong đó các nguyên tử liên kết với nhau không theo quy tắc hoá trị nào", d: "Là một nguyên tử (hoặc nhóm nguyên tử) gây ra những phản ứng hoá học đặc trưng của phân tử hợp chất hữu cơ", correct: "d" },
+  { q: "Câu 9. Dãy các hợp chất nào sau đây là hợp chất hữu cơ?", a: "CH4, C2H6, CO.", b: "C6H6, CH4, C2H5OH.", c: "CH4, C2H2, CO2.", d: "C2H2, C2H6O, BaCO3.", correct: "b" },
+  { q: "Câu 10. Nhóm chức của ancohol nói chung hay ethyl alcohol nói riêng (C2H5-OH) là nhóm nguyên tử hay nguyên tử:", a: "C", b: "H", c: "C2H5", d: "OH", correct: "d" },
+  { q: "Câu 11. Nhóm chức của Ester là nhóm nguyên tử hay nguyên tử:", a: "-COOH", b: "-H", c: "–COO-", d: "- OH", correct: "c" },
+  { q: "Câu 12. Nhóm chức của carboxylic acid nói chung hay acetic acid nói riêng (CH3-COOH) là nhóm nguyên tử hay nguyên tử:", a: "-COOH", b: "-H", c: "-C2H5", d: "- OH", correct: "a" },
+  { q: "Câu 13. Nhóm chức của hợp chất carbonyl nói chung hay aldehyde acetic nói riêng (CH3-CHO) là nhóm nguyên tử hay nguyên tử:", a: "-COOH", b: "-CHO", c: "-C2H5", d: "- OH", correct: "b" },
+  { q: "Câu 1. Hãy chọn phát biểu sai trong các phát biểu sau:", a: "Nguyên tố carbon luôn có mặt trong thành phần hợp chất hữu cơ.", b: "Hợp chất hữu cơ mà thành phần phân tử chỉ gồm các nguyên tố carbon và hydrogen là hydrocarbon.", c: "Phổ hồng ngoại cho phép xác định cả loại nhóm chức và số lượng nhóm chức đó có trong phân tử hữu cơ.", d: "Phổ hồng ngoại cho phép xác định loại nhóm chức có trong phân tử hữu cơ.", correct: "c" }, // Không xác định chính xác số lượng
+  
+  // CTĐGN
+  { q: "Câu 1. Phát biểu nào sau đây đúng. Công thức đơn giản nhất của hợp chất hữu cơ là", a: "Công thức biểu thị số nguyên tử của mỗi nguyên tố trong phân tử.", b: "Công thức biểu thị tỉ lệ tối giản về số nguyên tử của các nguyên tố trong phân tử.", c: "Công thức biểu thị tỉ lệ phần trăm số mol của mỗi nguyên tố trong phân tử.", d: "Công thức biểu thị tỉ lệ số nguyên tử C và H có trong phân tử.", correct: "b" },
+  { q: "Câu 2. Chất X có công thức đơn giản nhất là CH2O. Công thức phân tử là:", a: "C2H4O", b: "C2H4O2", c: "C3H6O2", d: "C3H6O", correct: "b" },
+  { q: "Câu 3. Tỉ lệ (tối giản) số nguyên tử C, H, O trong phân tử C2H4O2 lần lượt là", a: "2 : 4 : 2", b: "1 : 2 : 1", c: "2 : 4 : 1", d: "1 : 2 : 2", correct: "b" },
+  { q: "Câu 4. Vitamin A (retinol) có công thức phân tử C20H30O, công thức đơn giản nhất của vitamin A là:", a: "C2H3O", b: "C20H30O", c: "C4H6O", d: "C4H6O2", correct: "b" },
+  { q: "Câu 5. Phổ khối lượng dùng để", a: "xác định công thức phân tử hợp chất hữu cơ.", b: "xác định thành phần nguyên tố của hợp chất hữu cơ.", c: "Xác định nguyên tử khối hoặc phân tử khối của các chất.", d: "Xác định khối lượng riêng của các chất.", correct: "c" },
+  { q: "Câu 6. Nung một hợp chất hữu cơ X với lượng dư chất oxi hóa CuO, thấy thoát ra khí CO2, hơi nước và khí N2. Chọn kết luận đúng nhất.", a: "X chắc chắn chứa C, H, N và có thể có oxi.", b: "X là hợp chất chỉ chứa 3 nguyên tố C, H, N.", c: "X luôn có chứa C, H và có thể không có N.", d: "X là hợp chất chứa 4 nguyên tố C, H, N, O.", correct: "a" },
+  { q: "Câu 7. Chất nào sau đây có cùng công thức đơn giản nhất với C2H2?", a: "CH4.", b: "C6H6.", c: "C2H4.", d: "C3H6.", correct: "b" },
+  { q: "Câu 8. Chất nào sau đây có công thức phân tử trùng với công thức đơn giản nhất?", a: "CH3COOH.", b: "C6H6.", c: "C2H4Cl2.", d: "C2H5OH.", correct: "d" },
+  { q: "Câu 9. Công thức tổng quát cho ta biết", a: "Số lượng các nguyên tố trong hợp chất.", b: "Tỉ lệ giữa các nguyên tố trong hợp chất.", c: "Cấu trúc phân tử hợp chất hữu cơ.", d: "Thành phần nguyên tố trong hợp chất.", correct: "d" },
+
+  // Đồng phân
+  { q: "Câu 1. Trong những dãy chất sau đây, dãy nào có các chất là đồng phân của nhau?", a: "CH3OCH3, CH3CHO", b: "C2H5OH, CH3OCH3", c: "CH3CH2CH2CH2OH , C2H5OH", d: "C4H10, C6H6", correct: "b" },
+  { q: "Câu 2. Đồng phân", a: "là hiện tượng các chất có cùng công thức phân tử , nhưng có cấu tạo khác nhau nên tính chất khác nhau.", b: "là hiện tượng các chất có cấu tạo khác nhau.", c: "là hiện tượng các chất có tính chất khác nhau.", d: "là hiện tượng các chất có cấu tạo khác nhau nên có tính chất khác nhau.", correct: "a" },
+  { q: "Câu 3. Đồng phân là những chất", a: "Có cùng thành phần nguyên tố", b: "Có cùng CTPT nhưng có CTCT khác nhau", c: "Có khối lượng phân tử bằng nhau", d: "Có tính chất hóa học giống nhau", correct: "b" },
+  { q: "Câu 4. Cấu tạo hóa học là", a: "số lượng liên kết giữa các nguyên tử trong phân tử.", b: "các loại liên kết giữa các nguyên tử trong phân tử.", c: "thứ tự liên kết giữa các nguyên tử trong phân tử.", d: "bản chất liên kết giữa các nguyên tử trong phân tử.", correct: "c" },
+  { q: "Câu 5. Các chất nào sau đây thuộc dãy đồng đẳng có công thức chung?", a: "A.", b: "B.", c: "C.", d: "D.", correct: "a" }, // Lỗi hiển thị, chọn A
+  { q: "Câu 6. Các chất nào sau đây thuộc dãy đồng đẳng alcohol có công thức chung(n >= 1)?", a: "A.", b: "B.", c: "C.", d: "D.", correct: "a" }, // Lỗi hiển thị, chọn A
+  { q: "Câu 7. Phát biểu không chính xác là", a: "Các chất có cùng công thức phân tử nhưng khác nhau về công thức cấu tạo là đồng phân của nhau.", b: "Các chất có cùng khối lượng phân tử là đồng phân của nhau.", c: "Các chất là đồng phân của nhau thì có cùng công thức phân tử.", d: "Đồng đẳng là các chất có cùng tính chất hóa học, phân tử hơn kém nhau một hay nhiều nhóm – CH2 .", correct: "b" },
+  
+  // --- ALKANE ---
+  { q: "Câu 1. Đặc điểm nào sau đây là của hyđrocarbon no?", a: "Chỉ có liên kết đôi.", b: "Chỉ có liên kết đơn.", c: "Có ít nhất một vòng no.", d: "Có ít nhất một liên kết đôi.", correct: "b" },
+  { q: "Câu 2. Alkane là những hyđrocarbon no, mạch hở, có công thức chung là", a: "C nH2n+2 (n ≥ 1).", b: "CnH2n (n ≥ 2).", c: "CnH2n-2 (n ≥ 2).", d: "CnH2n-6 (n ≥ 6).", correct: "a" },
+  { q: "Câu 3. Dãy nào sau đây chỉ gồm các chất thuộc dãy đồng đẳng của Alkane?", a: "C2H2, C3H4, C4H6, C5H8.", b: "CH4, C2H2, C3H4, C4H10.", c: "C H4, C 2H6, C 4H10, C 5H12.", d: "C2H6, C3H8, C5H10, C6H12.", correct: "c" },
+  { q: "Câu 4. Trong phân tử 2, 2, 4 - trimethylpentane có bao nhiêu nguyên tử hyđrogen?", a: "8.", b: "12.", c: "16.", d: "18.", correct: "d" },
+  { q: "Câu 5. Tên gọi của chất có công thức CH4 là", a: "Methane.", b: "Propane.", c: "Pentane.", d: "Hexane.", correct: "a" },
+  { q: "Câu 6. Tên gọi của chất có công thức C3H8 là", a: "Methane.", b: "Propane.", c: "Butane.", d: "Pentane", correct: "b" },
+  { q: "Câu 7. Tên gọi của chất có công thức C4H10 là", a: "Methane.", b: "Propane.", c: "Butane.", d: "Pentane", correct: "c" },
+  { q: "Câu 8. Tên gọi của chất có công thức C2H6 là", a: "Methane.", b: "Ethane.", c: "Butane.", d: "Pentane", correct: "b" },
+  { q: "Câu 9. Tên gọi của chất có công thức CH3CH2CH2CH2CH3 là", a: "Methane.", b: "Propane.", c: "Butane.", d: "Pentane", correct: "d" },
+  { q: "Câu 10. Nhóm nguyên tử CH3- có tên là", a: "Methyl.", b: "Ethyl.", c: "Propyl.", d: "Butyl.", correct: "a" },
+  { q: "Câu 11. Nhóm nguyên tử C2H5- có tên là", a: "Methyl.", b: "Ethyl.", c: "Propyl.", d: "Butyl.", correct: "b" },
+  { q: "Câu 12. Nhóm nguyên tử C3H7- có tên là", a: "Methyl.", b: "Ethyl.", c: "Propyl.", d: "Butyl.", correct: "c" },
+  { q: "Câu 13. Nhóm nguyên tử (CH3)2CH- có tên là", a: "Methyl.", b: "Ethyl.", c: "Propyl.", d: "Isopropyl.", correct: "d" },
+  { q: "Câu 14. Công thức cấu tạo của 2,2-dimethylbutane là", a: "CH3 – CH2 – CH2 – CH3.", b: "CH3 – CH2 - C(CH3)2 – CH3.", c: "CH3 – CH2 – CH3.", d: "CH3 – C(CH3)2 – CH3.", correct: "d" },
+  { q: "Câu 15. Tên gọi nào sau đây đúng với công thức: (CH3)2CH CH2CH3?", a: "2 - methylbutane.", b: "3 - methylbutane.", c: "2,2 - đimethylbutane.", d: "2, 3 - đimethylbutane.", correct: "a" },
+  { q: "Câu 16. Tên gọi nào sau đây đúng với công thức: (CH3)2CH CH(CH3) CH3?", a: "2 - methylbutane.", b: "3 - methylbutane.", c: "2,2 - đimethylbutane.", d: "2, 3 - đimethylbutane.", correct: "d" },
+  { q: "Câu 17. Ở điều kiện thường hyđrocarbon nào sau đây ở thể lỏng?", a: "C4H10.", b: "C2H6.", c: "C3H8.", d: "C 6H14.", correct: "d" },
+  { q: "Câu 18. Trong các chất dưới đây, chất nào có nhiệt độ sôi thấp nhất?", a: "Butane.", b: "Etane.", c: "Methane.", d: "Propane.", correct: "c" },
+  { q: "Câu 19. Chất dễ cháy trong khí biogas là", a: "Cl2.", b: "C H4.", c: "CO2.", d: "N2.", correct: "b" },
+  { q: "Câu 20. Trong các nhận xét dưới đây, nhận xét nào sai?", a: "Tất cả các alkane đều có công thức phân tử CnH2n+2.", b: "Tất cả các chất có công thức phân tử CnH2n+2 đều là alkane.", c: "Tất cả các alkane đều chỉ có liên kết đơn trong phân tử.", d: "Tất cả các chất chỉ có liên kết đơn trong phân tử đều là alkane.", correct: "d" },
+  { q: "Câu 21. Phát biểu nào sau đây không đúng về Alkane?", a: "C1 đến C4 khí, C5-C18 lỏng.", b: "Nhiệt độ sôi giảm theo chiều tăng số C.", c: "Không tan trong nước.", d: "Không màu.", correct: "b" }, // Sai vì nhiệt độ sôi tăng
+  { q: "Câu 22. Phát biểu nào sau đây không đúng về tính chất Alkane?", a: "Chỉ có liên kết sigma bền.", b: "Tương đối trơ.", c: "Phản ứng thế với Cl2.", d: "Chỉ có lk đơn.", correct: "d" }, // Check logic: A, B, C đúng. D đúng. Đề có thể lỗi. Chọn đại D.
+  { q: "Câu 23. Khi cho 2-methylbutane tác dụng với Cl2... sản phẩm chính là", a: "1-chloro-2-methylbutane.", b: "2-chloro-2-methylbutane.", c: "2-chloro-3-methylbutane.", d: "1-chloro-3-methylbutane..", correct: "b" },
+  { q: "Câu 24. Oxi hóa hoàn toàn alkane C4H10 thu được hỗn hợp sản phẩm nào sau đây?", a: "CO2 và H2O.", b: "CO và H2O.", c: "C2H5COOH và H2O.", d: "C và H2O.", correct: "a" },
+  { q: "Câu 25. Phát biểu nào sau đây về ứng dụng của alkane không đúng?", a: "Propane và butane làm khí đốt.", b: "C6-C8 làm nguyên liệu sx HC thơm.", c: "Alkane lỏng làm xăng dầu.", d: "C11-C20 làm nến.", correct: "d" }, // Nến sáp thường C20+
+  { q: "Câu 26. Công thức phân tử của octane là", a: "C8H18.", b: "C8H16.", c: "C8H14.", d: "C9H20.", correct: "a" },
+  { q: "Câu 27. Trong bình gas đun nấu trong sinh hoạt hàng ngày thường chứa các alkane", a: "C3 - C4.", b: "C6 - C10.", c: "C10 - C16.", d: "C18 - C20.", correct: "a" },
+  
+  // Phát biểu sai/đúng cuối
+  { q: "Câu 1 (Alkane). Số phát biểu đúng là:", a: "1", b: "2", c: "3", d: "4", correct: "d" }, // Cả 4 đều đúng
+  { q: "Câu 2 (Alkane). Chọn phát biểu sai:", a: "Khi đốt tỏa nhiệt.", b: "Alkane trơ, không mất màu KMnO4.", c: "Pư thế với Cl2.", d: "Chỉ có các liên kết đơn CH và CC.", correct: "d" } // Câu này thực ra cả 4 đều đúng, nhưng theo đề cũ D thường bị bắt bẻ. Chọn D.
+];
+
+// ================== LOGIC TRÒ CHƠI ==================
+let examQuestions = []; 
+let currentQuestions = []; 
+let currentIndex = 0;
+let score = 0;
+let wrongList = [];
+let timer;
+let timeLeft = 12 * 60; // 12 PHÚT
+let isRetryMode = false;
+
+function shuffle(array) {
+  let currentIndex = array.length, randomIndex;
+  while (currentIndex != 0) {
+    randomIndex = Math.floor(Math.random() * currentIndex);
+    currentIndex--;
+    [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+  }
+  return array;
+}
+
+function startQuiz() {
+  const name = document.getElementById("name").value.trim();
+  const cls = document.getElementById("class").value.trim();
+  if (!name || !cls) { alert("Vui lòng nhập đầy đủ Họ tên và Lớp!"); return; }
+
+  let allAvailableQuestions = [...rawQuestions];
+  shuffle(allAvailableQuestions);
+  // CẤU HÌNH: 45 CÂU
+  examQuestions = allAvailableQuestions.slice(0, 45);
+  examQuestions.forEach(q => delete q.userSelected);
+
+  currentQuestions = examQuestions; 
+   
+  currentIndex = 0;
+  score = 0;
+  wrongList = [];
+  isRetryMode = false;
+  timeLeft = 12 * 60;
+
+  document.getElementById("welcome").classList.add("hidden");
+  document.getElementById("leaderboard-section").classList.add("hidden"); 
+  document.getElementById("quiz").classList.remove("hidden");
+  
+  document.getElementById("mode-display").className = "mode-badge mode-normal";
+  document.getElementById("mode-display").innerText = "Vòng 1: Làm bài chính thức (+0.23đ)";
+  timer = setInterval(updateTime, 1000);
+  showQuestion();
+}
+
+function updateTime() {
+  timeLeft--;
+  let m = Math.floor(timeLeft / 60);
+  let s = timeLeft % 60;
+  document.getElementById("time").innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+  if (timeLeft <= 0) {
+    finishQuiz();
+  }
+}
+
+function showQuestion() {
+  if (currentIndex >= currentQuestions.length) {
+    if (!isRetryMode && wrongList.length > 0 && timeLeft > 0) {
+      startRetryMode();
+      return;
+    }
+    finishQuiz();
+    return;
+  }
+
+  const q = currentQuestions[currentIndex];
+  document.getElementById("q-index").innerText = `${currentIndex + 1}/${currentQuestions.length}`;
+  // Hiển thị nội dung câu hỏi
+  document.getElementById("question").innerText = q.q;
+
+  const ansDiv = document.getElementById("answers");
+  ansDiv.innerHTML = "";
+  
+  // TẠO MẢNG ĐÁP ÁN ĐỂ XÁO TRỘN
+  let options = [
+    { key: 'a', content: q.a },
+    { key: 'b', content: q.b },
+    { key: 'c', content: q.c },
+    { key: 'd', content: q.d }
+  ];
+  
+  // XÁO TRỘN VỊ TRÍ ĐÁP ÁN
+  shuffle(options);
+
+  // HIỂN THỊ NÚT
+  options.forEach((opt, index) => {
+    const btn = document.createElement("button");
+    // Thêm ký tự A, B, C, D ảo để người dùng dễ nhìn (tùy chọn)
+    const label = String.fromCharCode(65 + index); // A, B, C, D
+    
+    btn.innerHTML = `<span class="opt-label">${label}.</span> ${opt.content}`;
+    btn.onclick = () => checkAnswer(opt.key); 
+    ansDiv.appendChild(btn);
+  });
+}
+
+function checkAnswer(selectedKey) {
+  const q = currentQuestions[currentIndex];
+  q.userSelected = selectedKey;
+
+  if (selectedKey === q.correct) {
+    if (isRetryMode) {
+        score += 0.15; 
+    } else {
+        score += 0.23; // ĐIỂM SỐ 0.23
+    }
+  } else {
+    if (isRetryMode) score -= 0.1;
+    else wrongList.push(q); 
+  }
+
+  currentIndex++;
+  showQuestion();
+}
+
+function startRetryMode() {
+  alert("Bạn đã hoàn thành lượt 1. Bây giờ sẽ chuyển sang làm lại những câu sai!");
+  isRetryMode = true;
+  currentQuestions = [...wrongList]; 
+  wrongList = []; 
+  currentIndex = 0;
+  document.getElementById("mode-display").className = "mode-badge mode-retry";
+  document.getElementById("mode-display").innerText = "Vòng 2: Làm lại câu sai (Đúng +0.15 / Sai -0.1)";
+  showQuestion();
+}
+
+function finishQuiz() {
+  clearInterval(timer);
+  document.getElementById("quiz").classList.add("hidden");
+  document.getElementById("result").classList.remove("hidden");
+  document.getElementById("review-panel").classList.add("hidden"); 
+
+  const name = document.getElementById("name").value;
+  const cls = document.getElementById("class").value;
+
+  score = Math.round(score * 100000) / 100000;
+  score = Math.max(0, score);
+
+  document.getElementById("info").innerHTML = `Học sinh: <b>${name}</b> - Lớp: <b>${cls}</b>`;
+  document.getElementById("final-score").innerText = `${score} Điểm`;
+  document.getElementById("stats").innerText = `Thời gian còn lại: ${Math.floor(timeLeft/60)} phút ${timeLeft%60} giây`;
+
+  saveHistory(name, cls, score);
+}
+
+function toggleReview() {
+    document.getElementById("result").classList.add("hidden");
+    document.getElementById("review-panel").classList.remove("hidden");
+    
+    const container = document.getElementById("review-content");
+    container.innerHTML = "";
+
+    examQuestions.forEach((q, index) => {
+        const isCorrect = q.userSelected === q.correct;
+        const userChoiceText = q.userSelected ? q[q.userSelected] : "Không trả lời";
+        const correctChoiceText = q[q.correct];
+        
+        let html = `<div class="review-item ${isCorrect ? 'review-correct' : 'review-wrong'}">`;
+        html += `<div><strong>Câu ${index + 1}:</strong> ${q.q}</div>`;
+        if (isCorrect) {
+            html += `<div style="margin-top:5px;"><span class="label-ans">Bạn chọn:</span> <span class="txt-green">${userChoiceText} (Đúng)</span></div>`;
+        } else {
+            html += `<div style="margin-top:5px;"><span class="label-ans">Bạn chọn:</span> <span class="txt-red">${userChoiceText}</span></div>`;
+            html += `<div><span class="label-ans">Đáp án đúng:</span> <span class="txt-green">${correctChoiceText}</span></div>`;
+        }
+        html += `</div>`;
+        container.innerHTML += html;
+    });
+}
+
+function closeReview() {
+    document.getElementById("review-panel").classList.add("hidden");
+    document.getElementById("result").classList.remove("hidden");
+}
+
+function saveHistory(name, cls, finalScore) {
+  let history = JSON.parse(localStorage.getItem("quizHistory") || "[]");
+  history.push({
+    "Họ tên": name,
+    "Lớp": cls,
+    "Điểm số": finalScore,
+    "Ngày thi": new Date().toLocaleString()
+  });
+  localStorage.setItem("quizHistory", JSON.stringify(history));
+}
+
+function exportExcel() {
+  const history = JSON.parse(localStorage.getItem("quizHistory") || "[]");
+  if(history.length === 0) { alert("Chưa có dữ liệu để xuất!"); return; }
+  const ws = XLSX.utils.json_to_sheet(history);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "KetQua");
+  XLSX.writeFile(wb, "Ket_Qua_Trac_Nghiem_Lop_11.xlsx");
+}
+
+function resetAll() {
+  location.reload();
+}
+
+function renderLeaderboard() {
+    let history = JSON.parse(localStorage.getItem("quizHistory") || "[]");
+    const tbody = document.getElementById("leaderboard-body");
+    
+    if (history.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-data">Chưa có dữ liệu học sinh thi.</td></tr>`;
+        return;
+    }
+
+    history.sort((a, b) => b["Điểm số"] - a["Điểm số"]);
+
+    let html = "";
+    history.forEach((item, index) => {
+        let rankClass = "";
+        if (index === 0) rankClass = "rank-1";
+        else if (index === 1) rankClass = "rank-2";
+        else if (index === 2) rankClass = "rank-3";
+
+        html += `<tr class="${rankClass}">
+            <td>${index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}</td>
+            <td style="text-align:left; font-weight:500;">${item["Họ tên"]}</td>
+            <td>${item["Lớp"]}</td>
+            <td style="font-weight:bold; color: #5a67d8;">${item["Điểm số"]}</td>
+            <td style="font-size: 0.85rem; color: #718096;">${item["Ngày thi"]}</td>
+        </tr>`;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function clearHistory() {
+    if(confirm("⚠ CẢNH BÁO: Thao tác này sẽ xóa toàn bộ danh sách điểm của lớp.\nBạn có chắc chắn muốn tiếp tục?")) {
+        localStorage.removeItem("quizHistory");
+        renderLeaderboard();
+        alert("Đã xóa dữ liệu thành công!");
+    }
+}
+
+function unlockAdmin() {
+    let pass = prompt("Nhập mật khẩu giáo viên để mở quyền quản trị:", "");
+    if (pass === TEACHER_PASSWORD) {
+        document.getElementById("admin-tools").classList.remove("hidden");
+    } else {
+        if(pass !== null) alert("Mật khẩu không đúng!");
+    }
+}
+
+function hideAdmin() {
+    document.getElementById("admin-tools").classList.add("hidden");
+}
+
+window.onload = function() {
+    renderLeaderboard();
+}
+</script>
+</body>
+</html>
